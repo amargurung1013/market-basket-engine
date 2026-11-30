@@ -1,14 +1,19 @@
-"""Synthetic retail dataset generator and Polars lazy ETL pipeline.
+"""Synthetic retail dataset generator, UCI Online Retail adapter, and Polars lazy ETL.
 
-Generates a messy 500,000-row e-commerce CSV (`data/raw_retail.csv`) containing
-cancelled invoices, null customer identifiers, negative quantities, inconsistent
-whitespace/casing, and injected bulk-order anomalies, then cleans and persists
-the dataset to Snappy-compressed Parquet (`data/clean_transactions.parquet`)
-using strictly Polars lazy execution primitives.
+Supports two ingestion modes via CLI or library calls:
+- ``synthetic`` (default): generates a messy 500,000-row e-commerce CSV
+  (``data/raw_retail.csv``) with cancelled invoices, null customer IDs, negative
+  quantities, messy casing/whitespace, and injected bulk-order anomalies.
+- ``uci``: ingests a UCI Online Retail CSV (``InvoiceNo``, ``StockCode``,
+  ``Description``, ``Quantity``, ``InvoiceDate``, ``UnitPrice``, ``CustomerID``,
+  ``Country``) into the unified Snappy-compressed Parquet schema.
+
+All transformations use strictly Polars lazy execution primitives.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import logging
 import random
@@ -16,14 +21,28 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 import polars as pl
 
 logger = logging.getLogger(__name__)
 
+DatasetSource = Literal["synthetic", "uci"]
+
 DEFAULT_RAW_CSV_PATH = Path("data/raw_retail.csv")
 DEFAULT_CLEAN_PARQUET_PATH = Path("data/clean_transactions.parquet")
 DEFAULT_TARGET_ROWS = 500_000
+
+UCI_COLUMN_MAP: dict[str, str] = {
+    "InvoiceNo": "invoice_no",
+    "StockCode": "stock_code",
+    "Description": "description",
+    "Quantity": "quantity",
+    "InvoiceDate": "invoice_date",
+    "UnitPrice": "unit_price",
+    "CustomerID": "customer_id",
+    "Country": "country",
+}
 
 
 @dataclass(frozen=True)
@@ -174,7 +193,6 @@ def generate_synthetic_retail_csv(
             )
             invoice_date_str = invoice_dt.strftime("%Y-%m-%d %H:%M:%S")
 
-            # Construct a correlated basket of 2-5 unique items.
             cluster = rng.choice(AFFINITY_CLUSTERS)
             basket_size = min(rng.randint(2, 5), target_rows - rows_written)
             primary_take = min(basket_size, len(cluster), rng.randint(2, len(cluster)))
@@ -197,7 +215,6 @@ def generate_synthetic_retail_csv(
                     negative_qty_count += 1
                     qty = -rng.randint(1, 5) if rng.random() < 0.85 else 0
                 elif not has_null_customer and rng.random() < 0.0032:
-                    # Inject clear bulk-order anomaly (25x-75x normal quantity).
                     qty = qty * rng.randint(25, 75)
                     anomaly_count += 1
 
@@ -206,7 +223,11 @@ def generate_synthetic_retail_csv(
 
                 unit_price = round(product.unit_price * rng.uniform(0.95, 1.05), 2)
                 desc_raw = _messy_text(product.description, rng)
-                stock_raw = f" {product.stock_code.lower()} " if rng.random() < 0.20 else product.stock_code
+                stock_raw = (
+                    f" {product.stock_code.lower()} "
+                    if rng.random() < 0.20
+                    else product.stock_code
+                )
 
                 writer.writerow(
                     [
@@ -241,35 +262,21 @@ def generate_synthetic_retail_csv(
     return rows_written
 
 
-def build_clean_lazyframe(raw_csv_path: Path) -> pl.LazyFrame:
-    """Build the Polars lazy cleaning pipeline over the raw retail CSV.
+def _normalize_and_filter_lazyframe(
+    lf: pl.LazyFrame,
+    source: DatasetSource,
+) -> pl.LazyFrame:
+    """Apply shared string normalization, validity filtering, and metric derivation.
 
-    Applies predicate and projection pushdown via ``pl.scan_csv``:
-    normalizes whitespace/casing, strips cancelled ('C') invoices, drops null
-    customers and non-positive quantities/prices, parses timestamps, and derives
-    ``line_total``.
+    Polars optimizes this logical plan via predicate pushdown (filtering out
+    cancelled invoices, null customers, and invalid quantities/prices prior to
+    downstream arithmetic) and vectorized multi-threaded Rust evaluation.
 
-    Time complexity: O(1) to construct the logical plan; O(N) upon ``.collect()``.
-    Space complexity: O(1) during plan construction; O(N_clean) upon materialization.
+    Time complexity: O(1) plan construction; O(N) upon ``.collect()``.
+    Space complexity: O(N_clean) upon materialization.
     """
-    schema_overrides: dict[str, pl.DataType] = {
-        "invoice_no": pl.Utf8,
-        "stock_code": pl.Utf8,
-        "description": pl.Utf8,
-        "quantity": pl.Int64,
-        "invoice_date": pl.Utf8,
-        "unit_price": pl.Float64,
-        "customer_id": pl.Int64,
-        "country": pl.Utf8,
-    }
-
     return (
-        pl.scan_csv(
-            raw_csv_path,
-            schema_overrides=schema_overrides,
-            null_values=["", "NULL", "null", "None"],
-        )
-        .with_columns(
+        lf.with_columns(
             pl.col("invoice_no").str.strip_chars().str.to_uppercase().alias("invoice_no"),
             pl.col("stock_code").str.strip_chars().str.to_uppercase().alias("stock_code"),
             pl.col("description")
@@ -282,9 +289,36 @@ def build_clean_lazyframe(raw_csv_path: Path) -> pl.LazyFrame:
             .str.replace_all(r"\s+", " ")
             .str.to_titlecase()
             .alias("country"),
-            pl.col("invoice_date")
-            .str.strptime(pl.Datetime("us"), format="%Y-%m-%d %H:%M:%S", strict=True)
-            .alias("invoice_date"),
+            pl.col("customer_id")
+            .cast(pl.Utf8)
+            .str.strip_chars()
+            .cast(pl.Float64, strict=False)
+            .cast(pl.Int64, strict=False)
+            .alias("customer_id"),
+            pl.coalesce(
+                [
+                    pl.col("invoice_date")
+                    .cast(pl.Utf8)
+                    .str.strip_chars()
+                    .str.strptime(pl.Datetime("us"), format="%Y-%m-%d %H:%M:%S", strict=False),
+                    pl.col("invoice_date")
+                    .cast(pl.Utf8)
+                    .str.strip_chars()
+                    .str.strptime(pl.Datetime("us"), format="%m/%d/%Y %H:%M", strict=False),
+                    pl.col("invoice_date")
+                    .cast(pl.Utf8)
+                    .str.strip_chars()
+                    .str.strptime(pl.Datetime("us"), format="%m/%d/%Y %H:%M:%S", strict=False),
+                    pl.col("invoice_date")
+                    .cast(pl.Utf8)
+                    .str.strip_chars()
+                    .str.strptime(pl.Datetime("us"), format="%d/%m/%Y %H:%M", strict=False),
+                    pl.col("invoice_date")
+                    .cast(pl.Utf8)
+                    .str.strip_chars()
+                    .str.strptime(pl.Datetime("us"), format="%d-%m-%Y %H:%M", strict=False),
+                ]
+            ).alias("invoice_date"),
         )
         .filter(
             pl.col("invoice_no").is_not_null()
@@ -292,15 +326,84 @@ def build_clean_lazyframe(raw_csv_path: Path) -> pl.LazyFrame:
             & pl.col("customer_id").is_not_null()
             & pl.col("description").is_not_null()
             & (pl.col("description").str.len_chars() > 0)
+            & pl.col("invoice_date").is_not_null()
+            & pl.col("quantity").is_not_null()
             & (pl.col("quantity") > 0)
+            & pl.col("unit_price").is_not_null()
             & (pl.col("unit_price") > 0.0)
         )
         .with_columns(
             (pl.col("quantity").cast(pl.Float64) * pl.col("unit_price"))
             .round(2)
-            .alias("line_total")
+            .alias("line_total"),
+            pl.lit(source).alias("dataset_source"),
+        )
+        .select(
+            [
+                "invoice_no",
+                "stock_code",
+                "description",
+                "quantity",
+                "invoice_date",
+                "unit_price",
+                "customer_id",
+                "country",
+                "line_total",
+                "dataset_source",
+            ]
         )
     )
+
+
+def build_clean_lazyframe(
+    raw_csv_path: Path,
+    source: DatasetSource = "synthetic",
+) -> pl.LazyFrame:
+    """Build the Polars lazy cleaning pipeline for ``synthetic`` or ``uci`` CSVs.
+
+    Time complexity: O(1) to construct the logical plan; O(N) upon ``.collect()``.
+    Space complexity: O(1) during plan construction; O(N_clean) upon materialization.
+    """
+    null_tokens = ["", "NULL", "null", "None", "NA", "nan", "NaN"]
+
+    if source == "uci":
+        uci_schema: dict[str, pl.DataType] = {
+            "InvoiceNo": pl.Utf8,
+            "StockCode": pl.Utf8,
+            "Description": pl.Utf8,
+            "Quantity": pl.Int64,
+            "InvoiceDate": pl.Utf8,
+            "UnitPrice": pl.Float64,
+            "CustomerID": pl.Utf8,
+            "Country": pl.Utf8,
+        }
+        lf = pl.scan_csv(
+            raw_csv_path,
+            schema_overrides=uci_schema,
+            null_values=null_tokens,
+            infer_schema_length=10_000,
+        ).rename(UCI_COLUMN_MAP)
+        return _normalize_and_filter_lazyframe(lf, source="uci")
+
+    if source == "synthetic":
+        synth_schema: dict[str, pl.DataType] = {
+            "invoice_no": pl.Utf8,
+            "stock_code": pl.Utf8,
+            "description": pl.Utf8,
+            "quantity": pl.Int64,
+            "invoice_date": pl.Utf8,
+            "unit_price": pl.Float64,
+            "customer_id": pl.Utf8,
+            "country": pl.Utf8,
+        }
+        lf = pl.scan_csv(
+            raw_csv_path,
+            schema_overrides=synth_schema,
+            null_values=null_tokens,
+        )
+        return _normalize_and_filter_lazyframe(lf, source="synthetic")
+
+    raise ValueError(f"Unsupported dataset source: {source!r}")
 
 
 def run_etl_pipeline(
@@ -308,27 +411,38 @@ def run_etl_pipeline(
     clean_parquet_path: Path = DEFAULT_CLEAN_PARQUET_PATH,
     target_rows: int = DEFAULT_TARGET_ROWS,
     regenerate_raw: bool = True,
-) -> dict[str, float | int]:
-    """Execute synthetic data generation and lazy Polars ETL to Snappy Parquet.
+    source: DatasetSource = "synthetic",
+    input_path: Path | None = None,
+) -> dict[str, float | int | str]:
+    """Execute synthetic or UCI CSV ingestion and lazy Polars ETL to Snappy Parquet.
 
-    Time complexity: O(N) end-to-end streaming CSV generation, lazy scan, filter,
-    normalization, and Snappy Parquet encoding.
+    Time complexity: O(N) linear scan, lazy filter/normalization, and Snappy write.
     Space complexity: O(N_clean) for materialized cleaned frame during Parquet write.
     """
     pipeline_start = time.perf_counter()
 
-    if regenerate_raw or not raw_csv_path.exists():
-        raw_rows = generate_synthetic_retail_csv(
-            output_path=raw_csv_path,
-            target_rows=target_rows,
-        )
-    else:
-        count_df = pl.scan_csv(raw_csv_path).select(pl.len().alias("n")).collect()
+    if source == "uci":
+        if input_path is None:
+            raise ValueError("--input-path is required when --source uci")
+        if not input_path.exists():
+            raise FileNotFoundError(f"UCI input CSV not found: {input_path}")
+        csv_source_path = input_path
+        count_df = pl.scan_csv(csv_source_path).select(pl.len().alias("n")).collect()
         raw_rows = int(count_df.item(0, 0))
+    else:
+        csv_source_path = input_path if input_path is not None else raw_csv_path
+        if regenerate_raw or not csv_source_path.exists():
+            raw_rows = generate_synthetic_retail_csv(
+                output_path=csv_source_path,
+                target_rows=target_rows,
+            )
+        else:
+            count_df = pl.scan_csv(csv_source_path).select(pl.len().alias("n")).collect()
+            raw_rows = int(count_df.item(0, 0))
 
     etl_start = time.perf_counter()
     clean_parquet_path.parent.mkdir(parents=True, exist_ok=True)
-    clean_lf = build_clean_lazyframe(raw_csv_path)
+    clean_lf = build_clean_lazyframe(csv_source_path, source=source)
     clean_df = clean_lf.collect()
     clean_df.write_parquet(clean_parquet_path, compression="snappy")
     etl_elapsed = time.perf_counter() - etl_start
@@ -339,8 +453,9 @@ def run_etl_pipeline(
     total_elapsed = time.perf_counter() - pipeline_start
 
     logger.info(
-        "Polars lazy ETL completed -> %s: raw_rows=%d, clean_rows=%d, "
+        "Polars lazy ETL [%s] completed -> %s: raw_rows=%d, clean_rows=%d, "
         "dropped_rows=%d (%.2f%%) in %.3fs (%.0f raw rows/s); total=%.3fs",
+        source,
         clean_parquet_path,
         raw_rows,
         clean_rows,
@@ -352,12 +467,59 @@ def run_etl_pipeline(
     )
 
     return {
+        "dataset_source": source,
         "raw_rows": raw_rows,
         "clean_rows": clean_rows,
         "dropped_rows": dropped_rows,
         "etl_seconds": round(etl_elapsed, 4),
         "total_seconds": round(total_elapsed, 4),
     }
+
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    """Create CLI argument parser for synthetic or UCI retail ETL runs.
+
+    Time complexity: O(1). Space complexity: O(1).
+    """
+    parser = argparse.ArgumentParser(
+        description="Polars Lazy ETL Pipeline for Market Basket & Anomaly Engine",
+    )
+    parser.add_argument(
+        "--source",
+        choices=("synthetic", "uci"),
+        default="synthetic",
+        help="Input dataset mode: 'synthetic' (default) or 'uci' (UCI Online Retail CSV).",
+    )
+    parser.add_argument(
+        "--input-path",
+        type=Path,
+        default=None,
+        help="Path to input CSV (required for '--source uci').",
+    )
+    parser.add_argument(
+        "--raw-csv-path",
+        type=Path,
+        default=DEFAULT_RAW_CSV_PATH,
+        help="Destination path for generated synthetic CSV.",
+    )
+    parser.add_argument(
+        "--output-path",
+        type=Path,
+        default=DEFAULT_CLEAN_PARQUET_PATH,
+        help="Destination Snappy Parquet path.",
+    )
+    parser.add_argument(
+        "--rows",
+        type=int,
+        default=DEFAULT_TARGET_ROWS,
+        help="Target synthetic row count (default: 500000).",
+    )
+    parser.add_argument(
+        "--no-regenerate",
+        action="store_true",
+        help="Reuse existing synthetic CSV instead of regenerating it.",
+    )
+    return parser
 
 
 def _configure_logging() -> None:
@@ -373,4 +535,12 @@ def _configure_logging() -> None:
 
 if __name__ == "__main__":
     _configure_logging()
-    run_etl_pipeline()
+    args = _build_arg_parser().parse_args()
+    run_etl_pipeline(
+        raw_csv_path=args.raw_csv_path,
+        clean_parquet_path=args.output_path,
+        target_rows=args.rows,
+        regenerate_raw=not args.no_regenerate,
+        source=args.source,
+        input_path=args.input_path,
+    )

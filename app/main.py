@@ -56,6 +56,7 @@ class MetricsResponse(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    dataset_source: str
     clean_transactions: int
     distinct_invoices: int
     distinct_products: int
@@ -178,7 +179,7 @@ def _ensure_datasets_exist() -> None:
     ]
     if missing:
         raise HTTPException(
-            status_code=503,
+            status_code=404,
             detail=f"Analytical Parquet datasets missing: {', '.join(missing)}",
         )
 
@@ -203,6 +204,19 @@ def _query_metrics_sync() -> MetricsResponse:
     anom_src = _sql_path(ANOMALIES_PARQUET)
 
     with duckdb.connect(database=":memory:", read_only=False) as conn:
+        schema_rows = conn.execute(
+            f"DESCRIBE SELECT * FROM read_parquet('{clean_src}')"
+        ).fetchall()
+        columns = {str(r[0]) for r in schema_rows}
+
+        dataset_source = "unknown"
+        if "dataset_source" in columns:
+            src_row = conn.execute(
+                f"SELECT dataset_source FROM read_parquet('{clean_src}') LIMIT 1"
+            ).fetchone()
+            if src_row and src_row[0] is not None:
+                dataset_source = str(src_row[0])
+
         tx_stats: tuple[Any, ...] | None = conn.execute(
             f"""
             SELECT
@@ -277,6 +291,7 @@ def _query_metrics_sync() -> MetricsResponse:
 
     logger.info("GET /api/metrics served via DuckDB in %.2f ms", elapsed_ms)
     return MetricsResponse(
+        dataset_source=dataset_source,
         clean_transactions=int(tx_stats[0]),
         distinct_invoices=int(tx_stats[1]),
         distinct_products=int(tx_stats[2]),
@@ -298,7 +313,7 @@ def _query_recommendations_sync(product: str, limit: int) -> RecommendationsResp
 
     SQL Optimization Notes:
     - **Predicate pushdown**: Filters ``association_rules.parquet`` with
-      ``LOWER(antecedent) = LOWER(TRIM(?))`` directly during Parquet scan.
+      ``LOWER(antecedent) = LOWER(?)`` directly during Parquet scan.
     - **Top-K sort**: Uses DuckDB's top-N heap sort for ``ORDER BY lift DESC LIMIT ?``.
 
     Time complexity: O(R log K) where R is rules count and K is ``limit``.
@@ -308,6 +323,8 @@ def _query_recommendations_sync(product: str, limit: int) -> RecommendationsResp
     _ensure_datasets_exist()
     rules_src = _sql_path(RULES_PARQUET)
     normalized_product = product.strip()
+    if not normalized_product:
+        raise HTTPException(status_code=422, detail="Query parameter 'product' must not be blank")
 
     with duckdb.connect(database=":memory:") as conn:
         count_row = conn.execute(
@@ -319,6 +336,12 @@ def _query_recommendations_sync(product: str, limit: int) -> RecommendationsResp
             [normalized_product],
         ).fetchone()
         total_matches = int(count_row[0]) if count_row else 0
+
+        if total_matches == 0:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No recommendations found for product '{normalized_product}'",
+            )
 
         rows = conn.execute(
             f"""
