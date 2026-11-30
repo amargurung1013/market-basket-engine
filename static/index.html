@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Market Basket &amp; Anomaly Mining Engine</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M8 22L13 14L18 18L24 10' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: '#0f172a',
+            panel: '#1e293b',
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-indigo-500/30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-6">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-xs font-semibold uppercase tracking-widest text-indigo-400">
+            Polars Lazy ETL &bull; DuckDB Zero-Copy Parquet &bull; FastAPI Async
+          </span>
+        </div>
+        <h1 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          E-Commerce Market Basket &amp; Anomaly Mining Engine
+        </h1>
+        <p class="mt-1 text-sm text-slate-400">
+          Real-time association rule discovery (Support, Confidence, Lift) and per-SKU Z-score bulk anomaly detection.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="latencyBadge" class="inline-flex items-center rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs font-mono text-emerald-400">
+          DuckDB Query: -- ms
+        </span>
+        <button
+          id="refreshBtn"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition cursor-pointer"
+        >
+          Refresh Analytics
+        </button>
+      </div>
+    </header>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" class="hidden rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-200"></div>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-5 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Clean Transactions</p>
+        <p id="kpiTransactions" class="mt-2 text-2xl font-bold text-white tabular-nums">--</p>
+        <p id="kpiInvoices" class="mt-1 text-xs text-slate-400">-- distinct invoices</p>
+      </div>
+      <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-5 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Gross Revenue</p>
+        <p id="kpiRevenue" class="mt-2 text-2xl font-bold text-emerald-400 tabular-nums">--</p>
+        <p id="kpiAvgBasket" class="mt-1 text-xs text-slate-400">Avg basket: --</p>
+      </div>
+      <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-5 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Association Rules</p>
+        <p id="kpiRules" class="mt-2 text-2xl font-bold text-indigo-400 tabular-nums">--</p>
+        <p id="kpiMaxLift" class="mt-1 text-xs text-slate-400">Peak Lift: --</p>
+      </div>
+      <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-5 shadow-lg">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Bulk-Order Anomalies</p>
+        <p id="kpiAnomalies" class="mt-2 text-2xl font-bold text-amber-400 tabular-nums">--</p>
+        <p id="kpiMaxZ" class="mt-1 text-xs text-slate-400">Peak Z-Score: --</p>
+      </div>
+    </section>
+
+    <!-- Market Basket Recommendations Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+          <div>
+            <h2 class="text-lg font-semibold text-white">Market Basket Recommendations</h2>
+            <p class="text-xs text-slate-400">Select an antecedent SKU to inspect cross-sell Lift &amp; Confidence.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="productSelect" class="text-xs font-medium text-slate-300 whitespace-nowrap">Product:</label>
+            <select
+              id="productSelect"
+              class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-w-[220px]"
+            ></select>
+          </div>
+        </div>
+
+        <div class="h-64 mb-6">
+          <canvas id="recommendationsChart"></canvas>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-800 text-sm">
+            <thead>
+              <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <th class="py-2.5 pr-4">Recommended Item (Consequent)</th>
+                <th class="py-2.5 px-3 text-right">Co-Occurs</th>
+                <th class="py-2.5 px-3 text-right">Support</th>
+                <th class="py-2.5 px-3 text-right">Confidence</th>
+                <th class="py-2.5 pl-3 text-right">Lift</th>
+              </tr>
+            </thead>
+            <tbody id="recommendationsTableBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Top Revenue Products Chart -->
+      <div class="lg:col-span-5 rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-lg font-semibold text-white">Top 10 SKUs by Revenue</h2>
+          <p class="text-xs text-slate-400">Aggregated directly from Snappy Parquet via DuckDB.</p>
+        </div>
+        <div class="flex-1 min-h-[340px]">
+          <canvas id="revenueChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bulk-Order Anomalies Section -->
+    <section class="rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-semibold text-white">Bulk-Order Anomaly Inspector (Z-Score &gt; 3.0)</h2>
+          <p class="text-xs text-slate-400">
+            Outliers computed via SQL window functions (<code>AVG</code> / <code>STDDEV_SAMP</code>) partitioned by product.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <label for="minZSelect" class="text-xs font-medium text-slate-300">Min Z-Score:</label>
+          <select
+            id="minZSelect"
+            class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          >
+            <option value="3.0" selected>Z &ge; 3.0</option>
+            <option value="5.0">Z &ge; 5.0</option>
+            <option value="10.0">Z &ge; 10.0</option>
+            <option value="15.0">Z &ge; 15.0</option>
+          </select>
+          <span id="anomalyCountBadge" class="rounded-md bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 text-xs font-mono text-amber-300">
+            -- flagged
+          </span>
+        </div>
+      </div>
+
+      <div class="h-64">
+        <canvas id="anomalyScatterChart"></canvas>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-800 text-sm">
+          <thead>
+            <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <th class="py-2.5 pr-3">Invoice</th>
+              <th class="py-2.5 px-3">Product</th>
+              <th class="py-2.5 px-3">Customer</th>
+              <th class="py-2.5 px-3">Country</th>
+              <th class="py-2.5 px-3 text-right">Qty</th>
+              <th class="py-2.5 px-3 text-right">SKU Mean</th>
+              <th class="py-2.5 px-3 text-right">Line Total</th>
+              <th class="py-2.5 pl-3 text-right">Z-Score</th>
+            </tr>
+          </thead>
+          <tbody id="anomaliesTableBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const fmtInt = new Intl.NumberFormat('en-US');
+    const fmtCurrency = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 0,
+    });
+    const fmtCurrencyExact = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
+    let recChart = null;
+    let revChart = null;
+    let anomChart = null;
+
+    function showError(message) {
+      const banner = document.getElementById('errorBanner');
+      banner.textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    function clearError() {
+      const banner = document.getElementById('errorBanner');
+      banner.textContent = '';
+      banner.classList.add('hidden');
+    }
+
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(`HTTP ${response.status} from ${url}: ${text}`);
+      }
+      return response.json();
+    }
+
+    function renderRevenueChart(topProducts) {
+      const ctx = document.getElementById('revenueChart').getContext('2d');
+      const labels = topProducts.map((p) => p.description);
+      const values = topProducts.map((p) => p.total_revenue);
+
+      if (revChart) {
+        revChart.destroy();
+      }
+      revChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Total Revenue ($)',
+              data: values,
+              backgroundColor: 'rgba(16, 185, 129, 0.75)',
+              borderColor: 'rgba(52, 211, 153, 1)',
+              borderWidth: 1,
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctxItem) => ` ${fmtCurrencyExact.format(ctxItem.parsed.x)}`,
+              },
+            },
+          },
+          scales: {
+            x: {
+              ticks: {
+                color: '#94a3b8',
+                callback: (val) => `$${Math.round(val / 1000)}k`,
+              },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            y: {
+              ticks: { color: '#cbd5e1', font: { size: 11 } },
+              grid: { display: false },
+            },
+          },
+        },
+      });
+    }
+
+    function renderRecommendations(data) {
+      const tbody = document.getElementById('recommendationsTableBody');
+      tbody.innerHTML = '';
+
+      if (!data.recommendations || data.recommendations.length === 0) {
+        const row = document.createElement('tr');
+        row.innerHTML = `<td colspan="5" class="py-6 text-center text-slate-400">No association rules matched for "${data.product}".</td>`;
+        tbody.appendChild(row);
+      } else {
+        for (const rule of data.recommendations) {
+          const liftBadge =
+            rule.lift >= 2.0
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+              : rule.lift >= 1.2
+              ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+              : 'bg-slate-700/40 text-slate-300 border-slate-600/40';
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-800/40 transition-colors';
+          tr.innerHTML = `
+            <td class="py-2.5 pr-4 font-medium text-white">${rule.consequent}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-slate-300">${fmtInt.format(rule.pair_count)}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-slate-300">${(rule.support * 100).toFixed(2)}%</td>
+            <td class="py-2.5 px-3 text-right font-mono text-indigo-300">${(rule.confidence * 100).toFixed(1)}%</td>
+            <td class="py-2.5 pl-3 text-right">
+              <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-mono font-semibold ${liftBadge}">
+                ${rule.lift.toFixed(2)}x
+              </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+
+      const ctx = document.getElementById('recommendationsChart').getContext('2d');
+      const labels = data.recommendations.map((r) => r.consequent);
+      const lifts = data.recommendations.map((r) => r.lift);
+      const confPct = data.recommendations.map((r) => Number((r.confidence * 100).toFixed(2)));
+
+      if (recChart) {
+        recChart.destroy();
+      }
+      recChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Lift (x)',
+              data: lifts,
+              backgroundColor: 'rgba(99, 102, 241, 0.8)',
+              borderColor: 'rgba(129, 140, 248, 1)',
+              borderWidth: 1,
+              borderRadius: 5,
+              yAxisID: 'yLift',
+            },
+            {
+              label: 'Confidence (%)',
+              data: confPct,
+              backgroundColor: 'rgba(16, 185, 129, 0.7)',
+              borderColor: 'rgba(52, 211, 153, 1)',
+              borderWidth: 1,
+              borderRadius: 5,
+              yAxisID: 'yConf',
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1' } },
+          },
+          scales: {
+            x: {
+              ticks: { color: '#cbd5e1', maxRotation: 25, minRotation: 15, font: { size: 11 } },
+              grid: { display: false },
+            },
+            yLift: {
+              type: 'linear',
+              position: 'left',
+              title: { display: true, text: 'Lift (x)', color: '#818cf8' },
+              ticks: { color: '#818cf8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            yConf: {
+              type: 'linear',
+              position: 'right',
+              title: { display: true, text: 'Confidence (%)', color: '#34d399' },
+              ticks: { color: '#34d399' },
+              grid: { drawOnChartArea: false },
+            },
+          },
+        },
+      });
+    }
+
+    function renderAnomalies(data) {
+      document.getElementById('anomalyCountBadge').textContent = `${fmtInt.format(data.total_anomalies)} flagged`;
+
+      const tbody = document.getElementById('anomaliesTableBody');
+      tbody.innerHTML = '';
+
+      if (!data.anomalies || data.anomalies.length === 0) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td colspan="8" class="py-6 text-center text-slate-400">No anomalies found for Z >= ${data.min_z_filter}.</td>`;
+        tbody.appendChild(tr);
+      } else {
+        for (const item of data.anomalies) {
+          const zColor =
+            item.z_score >= 15
+              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+              : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-800/40 transition-colors';
+          tr.innerHTML = `
+            <td class="py-2.5 pr-3 font-mono text-xs text-slate-300">${item.invoice_no}</td>
+            <td class="py-2.5 px-3 font-medium text-white">${item.description}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-300">#${item.customer_id}</td>
+            <td class="py-2.5 px-3 text-slate-300">${item.country}</td>
+            <td class="py-2.5 px-3 text-right font-mono font-semibold text-white">${fmtInt.format(item.quantity)}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-slate-400">${item.mean_qty.toFixed(2)}</td>
+            <td class="py-2.5 px-3 text-right font-mono text-emerald-300">${fmtCurrencyExact.format(item.line_total)}</td>
+            <td class="py-2.5 pl-3 text-right">
+              <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-mono font-semibold ${zColor}">
+                ${item.z_score.toFixed(2)}&sigma;
+              </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+
+      const ctx = document.getElementById('anomalyScatterChart').getContext('2d');
+      const points = data.anomalies.map((a) => ({
+        x: a.quantity,
+        y: a.z_score,
+        label: `${a.description} (${a.invoice_no})`,
+      }));
+
+      if (anomChart) {
+        anomChart.destroy();
+      }
+      anomChart = new Chart(ctx, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            {
+              label: 'Anomalous Orders (Qty vs Z-Score)',
+              data: points,
+              backgroundColor: 'rgba(245, 158, 11, 0.78)',
+              borderColor: 'rgba(251, 191, 36, 1)',
+              pointRadius: 6,
+              pointHoverRadius: 8,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1' } },
+            tooltip: {
+              callbacks: {
+                label: (ctxItem) => {
+                  const pt = ctxItem.raw;
+                  return ` ${pt.label}: Qty=${pt.x}, Z=${pt.y.toFixed(2)}`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              title: { display: true, text: 'Order Quantity (Units)', color: '#94a3b8' },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            y: {
+              title: { display: true, text: 'Z-Score (σ)', color: '#fbbf24' },
+              ticks: { color: '#fbbf24' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+          },
+        },
+      });
+    }
+
+    async function loadRecommendations(product) {
+      const data = await fetchJson(`/api/recommendations?product=${encodeURIComponent(product)}&limit=8`);
+      renderRecommendations(data);
+    }
+
+    async function loadAnomalies(minZ) {
+      const data = await fetchJson(`/api/anomalies?limit=25&min_z=${encodeURIComponent(minZ)}`);
+      renderAnomalies(data);
+    }
+
+    async function initializeDashboard() {
+      clearError();
+      try {
+        const metrics = await fetchJson('/api/metrics');
+
+        document.getElementById('kpiTransactions').textContent = fmtInt.format(metrics.clean_transactions);
+        document.getElementById('kpiInvoices').textContent = `${fmtInt.format(metrics.distinct_invoices)} distinct invoices`;
+        document.getElementById('kpiRevenue').textContent = fmtCurrency.format(metrics.total_revenue);
+        document.getElementById('kpiAvgBasket').textContent = `Avg basket: ${fmtCurrencyExact.format(metrics.avg_basket_value)}`;
+        document.getElementById('kpiRules').textContent = fmtInt.format(metrics.association_rules_count);
+        document.getElementById('kpiMaxLift').textContent = `Peak Lift: ${metrics.max_lift.toFixed(2)}x`;
+        document.getElementById('kpiAnomalies').textContent = fmtInt.format(metrics.anomalies_count);
+        document.getElementById('kpiMaxZ').textContent = `Peak Z-Score: ${metrics.max_z_score.toFixed(2)}σ`;
+        document.getElementById('latencyBadge').textContent = `DuckDB Query: ${metrics.query_time_ms.toFixed(1)} ms`;
+
+        renderRevenueChart(metrics.top_products);
+
+        const select = document.getElementById('productSelect');
+        const previousSelection = select.value;
+        select.innerHTML = '';
+        for (const product of metrics.available_products) {
+          const opt = document.createElement('option');
+          opt.value = product;
+          opt.textContent = product;
+          select.appendChild(opt);
+        }
+
+        const chosenProduct =
+          previousSelection && metrics.available_products.includes(previousSelection)
+            ? previousSelection
+            : metrics.available_products[0];
+
+        if (chosenProduct) {
+          select.value = chosenProduct;
+          await loadRecommendations(chosenProduct);
+        }
+
+        const minZ = document.getElementById('minZSelect').value;
+        await loadAnomalies(minZ);
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    document.getElementById('productSelect').addEventListener('change', async (e) => {
+      clearError();
+      try {
+        await loadRecommendations(e.target.value);
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    document.getElementById('minZSelect').addEventListener('change', async (e) => {
+      clearError();
+      try {
+        await loadAnomalies(e.target.value);
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', initializeDashboard);
+    window.addEventListener('DOMContentLoaded', initializeDashboard);
+  </script>
+</body>
+</html>
