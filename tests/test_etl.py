@@ -19,20 +19,16 @@ def test_synthetic_etl_filters_and_normalizes(tmp_path: Path) -> None:
     clean_pq = tmp_path / "clean.parquet"
 
     raw_csv.write_text(
-        "\n".join(
-            [
-                "invoice_no,stock_code,description,quantity,invoice_date,unit_price,customer_id,country",
-                "500001, tech-101 ,  usb-c   hub  ,2,2025-02-01 10:15:00,49.99,12345,  united   kingdom ",
-                "C500002,TECH-101,USB-C Hub,-2,2025-02-01 10:20:00,49.99,12345,Germany",
-                " c500003 ,TECH-101,USB-C Hub,1,2025-02-01 10:25:00,49.99,12345,Germany",
-                "500004,TECH-102,Mechanical Keyboard,1,2025-02-01 10:30:00,119.50,,France",
-                "500005,TECH-102,Mechanical Keyboard,0,2025-02-01 10:35:00,119.50,12346,France",
-                "500006,TECH-102,Mechanical Keyboard,-4,2025-02-01 10:40:00,119.50,12346,France",
-                "500007,TECH-103,Ergonomic Mouse,2,2025-02-01 10:45:00,0.0,12347,Spain",
-                "500008,TECH-103,   ,2,2025-02-01 10:50:00,19.99,12347,Spain",
-                "500009,TECH-104,MONITOR   STAND,3,2025-02-01 11:00:00,25.00,12348,germany",
-            ]
-        ),
+        """invoice_no,stock_code,description,quantity,invoice_date,unit_price,customer_id,country
+500001, tech-101 ,  usb-c   hub  ,2,2025-02-01 10:15:00,49.99,12345,  united   kingdom 
+C500002,TECH-101,USB-C Hub,-2,2025-02-01 10:20:00,49.99,12345,Germany
+ c500003 ,TECH-101,USB-C Hub,1,2025-02-01 10:25:00,49.99,12345,Germany
+500004,TECH-102,Mechanical Keyboard,1,2025-02-01 10:30:00,119.50,,France
+500005,TECH-102,Mechanical Keyboard,0,2025-02-01 10:35:00,119.50,12346,France
+500006,TECH-102,Mechanical Keyboard,-4,2025-02-01 10:40:00,119.50,12346,France
+500007,TECH-103,Ergonomic Mouse,2,2025-02-01 10:45:00,0.0,12347,Spain
+500008,TECH-103,   ,2,2025-02-01 10:50:00,19.99,12347,Spain
+500009,TECH-104,MONITOR   STAND,3,2025-02-01 11:00:00,25.00,12348,germany""",
         encoding="utf-8",
     )
 
@@ -67,16 +63,12 @@ def test_uci_adapter_ingests_and_normalizes(tmp_path: Path) -> None:
     clean_pq = tmp_path / "uci_clean.parquet"
 
     uci_csv.write_text(
-        "\n".join(
-            [
-                "InvoiceNo,StockCode,Description,Quantity,InvoiceDate,UnitPrice,CustomerID,Country",
-                "536365,85123A,  WHITE   HANGING HEART  ,6,12/1/2010 8:26,2.55,17850.0,  united   kingdom ",
-                "536366,71053,WHITE METAL LANTERN,2,2010-12-01 08:28:00,3.39,17850,United Kingdom",
-                "C536379,D,Discount,-1,12/1/2010 9:41,27.50,14527.0,United Kingdom",
-                "536380,22423,REGENCY CAKESTAND,1,12/1/2010 9:45,12.75,,United Kingdom",
-                "536381,22424,ALARM CLOCK,0,12/1/2010 9:50,3.75,15311.0,France",
-            ]
-        ),
+        """InvoiceNo,StockCode,Description,Quantity,InvoiceDate,UnitPrice,CustomerID,Country
+536365,85123A,  WHITE   HANGING HEART  ,6,12/1/2010 8:26,2.55,17850.0,  united   kingdom 
+536366,71053,WHITE METAL LANTERN,2,2010-12-01 08:28:00,3.39,17850,United Kingdom
+C536379,D,Discount,-1,12/1/2010 9:41,27.50,14527.0,United Kingdom
+536380,22423,REGENCY CAKESTAND,1,12/1/2010 9:45,12.75,,United Kingdom
+536381,22424,ALARM CLOCK,0,12/1/2010 9:50,3.75,15311.0,France""",
         encoding="utf-8",
     )
 

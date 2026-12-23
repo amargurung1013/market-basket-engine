@@ -128,7 +128,9 @@ def test_api_200_responses_populated(
     assert metrics["anomalies_count"] == 1
     assert "Espresso Machine Pro" in metrics["available_products"]
 
-    rec_resp = client.get("/api/recommendations", params={"product": "Espresso Machine Pro"})
+    rec_resp = client.get(
+        "/api/recommendations", params={"product": "Espresso Machine Pro"}
+    )
     assert rec_resp.status_code == 200
     rec = rec_resp.json()
     assert rec["total_matches"] == 1
@@ -186,10 +188,15 @@ def test_api_404_missing_parquet_and_invalid_product(
     # Case 1: Missing Parquet files across all endpoints
     monkeypatch.setattr(app_main, "CLEAN_PARQUET", tmp_path / "missing_clean.parquet")
     monkeypatch.setattr(app_main, "RULES_PARQUET", tmp_path / "missing_rules.parquet")
-    monkeypatch.setattr(app_main, "ANOMALIES_PARQUET", tmp_path / "missing_anom.parquet")
+    monkeypatch.setattr(
+        app_main, "ANOMALIES_PARQUET", tmp_path / "missing_anom.parquet"
+    )
 
     assert client.get("/api/metrics").status_code == 404
-    assert client.get("/api/recommendations", params={"product": "Test"}).status_code == 404
+    assert (
+        client.get("/api/recommendations", params={"product": "Test"}).status_code
+        == 404
+    )
     assert client.get("/api/anomalies").status_code == 404
 
     # Case 2: Valid Parquet files, invalid/unknown product name
@@ -198,7 +205,9 @@ def test_api_404_missing_parquet_and_invalid_product(
     monkeypatch.setattr(app_main, "RULES_PARQUET", rules_pq)
     monkeypatch.setattr(app_main, "ANOMALIES_PARQUET", anom_pq)
 
-    bad_product = client.get("/api/recommendations", params={"product": "NonExistentSKU_999"})
+    bad_product = client.get(
+        "/api/recommendations", params={"product": "NonExistentSKU_999"}
+    )
     assert bad_product.status_code == 404
 
 
@@ -219,7 +228,15 @@ def test_api_422_validation_errors(
 
     assert client.get("/api/recommendations").status_code == 422
     assert client.get("/api/recommendations", params={"product": ""}).status_code == 422
-    assert client.get("/api/recommendations", params={"product": "   "}).status_code == 422
-    assert client.get("/api/recommendations", params={"product": "Espresso Machine Pro", "limit": 0}).status_code == 422
+    assert (
+        client.get("/api/recommendations", params={"product": "   "}).status_code == 422
+    )
+    assert (
+        client.get(
+            "/api/recommendations",
+            params={"product": "Espresso Machine Pro", "limit": 0},
+        ).status_code
+        == 422
+    )
     assert client.get("/api/anomalies", params={"min_z": -0.5}).status_code == 422
     assert client.get("/api/anomalies", params={"limit": 1000}).status_code == 422

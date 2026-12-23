@@ -25,12 +25,16 @@ from typing import Literal
 
 import polars as pl
 
+from config import (
+    DEFAULT_CLEAN_PARQUET_PATH,
+    DEFAULT_RAW_CSV_PATH,
+    configure_logging,
+)
+
 logger = logging.getLogger(__name__)
 
 DatasetSource = Literal["synthetic", "uci"]
 
-DEFAULT_RAW_CSV_PATH = Path("data/raw_retail.csv")
-DEFAULT_CLEAN_PARQUET_PATH = Path("data/clean_transactions.parquet")
 DEFAULT_TARGET_ROWS = 500_000
 
 UCI_COLUMN_MAP: dict[str, str] = {
@@ -184,7 +188,9 @@ def generate_synthetic_retail_csv(
             invoice_no = f"C{invoice_counter}" if is_cancelled else str(invoice_counter)
 
             has_null_customer = rng.random() < 0.08
-            customer_id_str = "" if has_null_customer else str(rng.randint(10_000, 18_500))
+            customer_id_str = (
+                "" if has_null_customer else str(rng.randint(10_000, 18_500))
+            )
 
             country_raw = _messy_text(rng.choice(COUNTRIES), rng)
             invoice_dt = start_dt + timedelta(
@@ -277,8 +283,14 @@ def _normalize_and_filter_lazyframe(
     """
     return (
         lf.with_columns(
-            pl.col("invoice_no").str.strip_chars().str.to_uppercase().alias("invoice_no"),
-            pl.col("stock_code").str.strip_chars().str.to_uppercase().alias("stock_code"),
+            pl.col("invoice_no")
+            .str.strip_chars()
+            .str.to_uppercase()
+            .alias("invoice_no"),
+            pl.col("stock_code")
+            .str.strip_chars()
+            .str.to_uppercase()
+            .alias("stock_code"),
             pl.col("description")
             .str.strip_chars()
             .str.replace_all(r"\s+", " ")
@@ -300,23 +312,33 @@ def _normalize_and_filter_lazyframe(
                     pl.col("invoice_date")
                     .cast(pl.Utf8)
                     .str.strip_chars()
-                    .str.strptime(pl.Datetime("us"), format="%Y-%m-%d %H:%M:%S", strict=False),
+                    .str.strptime(
+                        pl.Datetime("us"), format="%Y-%m-%d %H:%M:%S", strict=False
+                    ),
                     pl.col("invoice_date")
                     .cast(pl.Utf8)
                     .str.strip_chars()
-                    .str.strptime(pl.Datetime("us"), format="%m/%d/%Y %H:%M", strict=False),
+                    .str.strptime(
+                        pl.Datetime("us"), format="%m/%d/%Y %H:%M", strict=False
+                    ),
                     pl.col("invoice_date")
                     .cast(pl.Utf8)
                     .str.strip_chars()
-                    .str.strptime(pl.Datetime("us"), format="%m/%d/%Y %H:%M:%S", strict=False),
+                    .str.strptime(
+                        pl.Datetime("us"), format="%m/%d/%Y %H:%M:%S", strict=False
+                    ),
                     pl.col("invoice_date")
                     .cast(pl.Utf8)
                     .str.strip_chars()
-                    .str.strptime(pl.Datetime("us"), format="%d/%m/%Y %H:%M", strict=False),
+                    .str.strptime(
+                        pl.Datetime("us"), format="%d/%m/%Y %H:%M", strict=False
+                    ),
                     pl.col("invoice_date")
                     .cast(pl.Utf8)
                     .str.strip_chars()
-                    .str.strptime(pl.Datetime("us"), format="%d-%m-%Y %H:%M", strict=False),
+                    .str.strptime(
+                        pl.Datetime("us"), format="%d-%m-%Y %H:%M", strict=False
+                    ),
                 ]
             ).alias("invoice_date"),
         )
@@ -355,14 +377,14 @@ def _normalize_and_filter_lazyframe(
     )
 
 
-def build_clean_lazyframe(
+def _scan_source_lazyframe(
     raw_csv_path: Path,
-    source: DatasetSource = "synthetic",
+    source: DatasetSource,
 ) -> pl.LazyFrame:
-    """Build the Polars lazy cleaning pipeline for ``synthetic`` or ``uci`` CSVs.
+    """Scan either the synthetic or UCI CSV with an explicit unified schema.
 
-    Time complexity: O(1) to construct the logical plan; O(N) upon ``.collect()``.
-    Space complexity: O(1) during plan construction; O(N_clean) upon materialization.
+    Time complexity: O(1) lazy plan construction.
+    Space complexity: O(1).
     """
     null_tokens = ["", "NULL", "null", "None", "NA", "nan", "NaN"]
 
@@ -377,13 +399,12 @@ def build_clean_lazyframe(
             "CustomerID": pl.Utf8,
             "Country": pl.Utf8,
         }
-        lf = pl.scan_csv(
+        return pl.scan_csv(
             raw_csv_path,
             schema_overrides=uci_schema,
             null_values=null_tokens,
             infer_schema_length=10_000,
         ).rename(UCI_COLUMN_MAP)
-        return _normalize_and_filter_lazyframe(lf, source="uci")
 
     if source == "synthetic":
         synth_schema: dict[str, pl.DataType] = {
@@ -396,14 +417,26 @@ def build_clean_lazyframe(
             "customer_id": pl.Utf8,
             "country": pl.Utf8,
         }
-        lf = pl.scan_csv(
+        return pl.scan_csv(
             raw_csv_path,
             schema_overrides=synth_schema,
             null_values=null_tokens,
         )
-        return _normalize_and_filter_lazyframe(lf, source="synthetic")
 
     raise ValueError(f"Unsupported dataset source: {source!r}")
+
+
+def build_clean_lazyframe(
+    raw_csv_path: Path,
+    source: DatasetSource = "synthetic",
+) -> pl.LazyFrame:
+    """Build the Polars lazy cleaning pipeline for ``synthetic`` or ``uci`` CSVs.
+
+    Time complexity: O(1) to construct the logical plan; O(N) upon ``.collect()``.
+    Space complexity: O(1) during plan construction; O(N_clean) upon materialization.
+    """
+    lf = _scan_source_lazyframe(raw_csv_path, source)
+    return _normalize_and_filter_lazyframe(lf, source=source)
 
 
 def run_etl_pipeline(
@@ -437,7 +470,9 @@ def run_etl_pipeline(
                 target_rows=target_rows,
             )
         else:
-            count_df = pl.scan_csv(csv_source_path).select(pl.len().alias("n")).collect()
+            count_df = (
+                pl.scan_csv(csv_source_path).select(pl.len().alias("n")).collect()
+            )
             raw_rows = int(count_df.item(0, 0))
 
     etl_start = time.perf_counter()
@@ -522,19 +557,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _configure_logging() -> None:
-    """Configure structured module logging.
-
-    Time complexity: O(1). Space complexity: O(1).
-    """
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    )
-
-
 if __name__ == "__main__":
-    _configure_logging()
+    configure_logging()
     args = _build_arg_parser().parse_args()
     run_etl_pipeline(
         raw_csv_path=args.raw_csv_path,

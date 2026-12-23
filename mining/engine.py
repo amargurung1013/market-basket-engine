@@ -14,20 +14,17 @@ from pathlib import Path
 
 import duckdb
 
+from config import (
+    DEFAULT_ANOMALIES_PARQUET,
+    DEFAULT_CLEAN_PARQUET_PATH,
+    DEFAULT_RULES_PARQUET,
+    configure_logging,
+    sql_literal_path,
+)
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_CLEAN_PARQUET = Path("data/clean_transactions.parquet")
-DEFAULT_RULES_PARQUET = Path("data/association_rules.parquet")
-DEFAULT_ANOMALIES_PARQUET = Path("data/anomalies.parquet")
-
-
-def _sql_literal_path(path: Path) -> str:
-    """Escape a filesystem path for safe embedding in DuckDB COPY/read_parquet SQL.
-
-    Time complexity: O(L) where L is path length.
-    Space complexity: O(L).
-    """
-    return path.resolve().as_posix().replace("'", "''")
+DEFAULT_CLEAN_PARQUET = DEFAULT_CLEAN_PARQUET_PATH
 
 
 def mine_association_rules(
@@ -55,11 +52,13 @@ def mine_association_rules(
     """
     t0 = time.perf_counter()
     if not clean_parquet_path.exists():
-        raise FileNotFoundError(f"Clean Parquet dataset not found: {clean_parquet_path}")
+        raise FileNotFoundError(
+            f"Clean Parquet dataset not found: {clean_parquet_path}"
+        )
 
     rules_parquet_path.parent.mkdir(parents=True, exist_ok=True)
-    src = _sql_literal_path(clean_parquet_path)
-    dst = _sql_literal_path(rules_parquet_path)
+    src = sql_literal_path(clean_parquet_path)
+    dst = sql_literal_path(rules_parquet_path)
 
     query = f"""
     COPY (
@@ -173,11 +172,13 @@ def detect_bulk_anomalies(
     """
     t0 = time.perf_counter()
     if not clean_parquet_path.exists():
-        raise FileNotFoundError(f"Clean Parquet dataset not found: {clean_parquet_path}")
+        raise FileNotFoundError(
+            f"Clean Parquet dataset not found: {clean_parquet_path}"
+        )
 
     anomalies_parquet_path.parent.mkdir(parents=True, exist_ok=True)
-    src = _sql_literal_path(clean_parquet_path)
-    dst = _sql_literal_path(anomalies_parquet_path)
+    src = sql_literal_path(clean_parquet_path)
+    dst = sql_literal_path(anomalies_parquet_path)
 
     query = f"""
     COPY (
@@ -285,17 +286,6 @@ def run_mining_engine(
     }
 
 
-def _configure_logging() -> None:
-    """Configure structured module logging.
-
-    Time complexity: O(1). Space complexity: O(1).
-    """
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    )
-
-
 if __name__ == "__main__":
-    _configure_logging()
+    configure_logging()
     run_mining_engine()

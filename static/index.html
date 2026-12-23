@@ -136,6 +136,158 @@
       </div>
     </section>
 
+    <!-- Association Rule Landscape Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-lg font-semibold text-white">Support vs. Confidence Landscape</h2>
+          <p class="text-xs text-slate-400">Each bubble is an association rule; size and color encode Lift.</p>
+        </div>
+        <div class="flex-1 min-h-[360px]">
+          <canvas id="supportConfidenceChart"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-lg font-semibold text-white">Basket Size Distribution</h2>
+          <p class="text-xs text-slate-400">Invoices by distinct items per basket, with average basket value line.</p>
+        </div>
+        <div class="flex-1 min-h-[360px]">
+          <canvas id="basketSizeChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Item Lift Heatmap Section -->
+    <section class="rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-white">Top 18 Product Co-Occurrence Lift Heatmap</h2>
+          <p class="text-xs text-slate-400">Rows = antecedent, columns = consequent. Diagonal is self-lift (1.0x).</p>
+        </div>
+        <span id="heatmapBadge" class="rounded-md bg-fuchsia-500/10 border border-fuchsia-500/30 px-2.5 py-1 text-xs font-mono text-fuchsia-300">-- items</span>
+      </div>
+      <div class="overflow-auto max-h-[720px] rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+        <div id="liftHeatmap" class="min-w-[900px] text-[10px]"></div>
+      </div>
+    </section>
+
+    <!-- Top Selling Units Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-lg font-semibold text-white">Top 12 SKUs by Units Sold</h2>
+          <p class="text-xs text-slate-400">Hover for revenue and basket penetration; complements the revenue chart above.</p>
+        </div>
+        <div class="flex-1 min-h-[360px]">
+          <canvas id="topItemsChart"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg">
+        <div class="mb-4">
+          <h2 class="text-lg font-semibold text-white">Top Product Snapshot</h2>
+          <p class="text-xs text-slate-400">Revenue, units, and share of invoices containing each SKU.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-800 text-sm">
+            <thead>
+              <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <th class="py-2 pr-3">Product</th>
+                <th class="py-2 px-2 text-right">Units</th>
+                <th class="py-2 px-2 text-right">Revenue</th>
+                <th class="py-2 pl-2 text-right">Basket %</th>
+              </tr>
+            </thead>
+            <tbody id="topItemsTableBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Customer Segmentation ML Section -->
+    <section class="rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-semibold text-white">Customer Segmentation (K-Means + PCA)</h2>
+          <p class="text-xs text-slate-400">
+            RFM and basket features aggregated in DuckDB, log-scaled, clustered with K-Means, projected with PCA.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="segmentKBadge" class="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-xs font-mono text-emerald-300">k = --</span>
+          <span id="segmentSilBadge" class="rounded-md bg-indigo-500/10 border border-indigo-500/30 px-2.5 py-1 text-xs font-mono text-indigo-300">silhouette = --</span>
+          <span id="segmentCustomersBadge" class="rounded-md bg-slate-800 border border-slate-700 px-2.5 py-1 text-xs font-mono text-slate-300">-- customers</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 rounded-xl bg-slate-950/50 border border-slate-800 p-4">
+          <h3 class="text-sm font-semibold text-white mb-1">Elbow &amp; Silhouette Curve</h3>
+          <p class="text-xs text-slate-400 mb-3">Inertia and silhouette score across candidate k values.</p>
+          <div class="h-72">
+            <canvas id="elbowChart"></canvas>
+          </div>
+        </div>
+        <div class="lg:col-span-7 rounded-xl bg-slate-950/50 border border-slate-800 p-4">
+          <h3 class="text-sm font-semibold text-white mb-1">PCA Cluster Scatter</h3>
+          <p class="text-xs text-slate-400 mb-3">2D PCA projection colored by K-Means cluster assignment.</p>
+          <div class="h-72">
+            <canvas id="pcaScatterChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-sm font-semibold text-white mb-3">Cluster Feature Profiles (raw means)</h3>
+        <div class="overflow-x-auto rounded-lg border border-slate-800">
+          <table class="min-w-full divide-y divide-slate-800 text-xs">
+            <thead id="clusterProfilesHead" class="bg-slate-950/60 text-slate-400"></thead>
+            <tbody id="clusterProfilesBody" class="divide-y divide-slate-800/70 text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Static Chart Gallery -->
+    <section class="rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg space-y-4">
+      <div>
+        <h2 class="text-lg font-semibold text-white">Saved Static Chart Gallery</h2>
+        <p class="text-xs text-slate-400">PNG diagnostics generated by <code>python -m plots.charts</code> into <code>outputs/</code>.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/support_confidence_lift.png" alt="Support vs Confidence association rules bubble chart" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">Support vs. Confidence (Lift bubble sizing)</figcaption>
+        </figure>
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/item_lift_heatmap.png" alt="Top 18 item co-occurrence Lift heatmap" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">Top 18 Item Lift Heatmap</figcaption>
+        </figure>
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/basket_size_distribution.png" alt="Basket size distribution chart" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">Basket Size Distribution &amp; Avg Value</figcaption>
+        </figure>
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/top_items_breakdown.png" alt="Top selling items breakdown chart" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">Top-Selling Items by Revenue &amp; Units</figcaption>
+        </figure>
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/kmeans_elbow_silhouette.png" alt="K-Means elbow and silhouette diagnostic chart" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">K-Means Elbow &amp; Silhouette</figcaption>
+        </figure>
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/customer_cluster_pca.png" alt="PCA customer cluster scatter chart" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">Customer Cluster PCA Scatter</figcaption>
+        </figure>
+        <figure class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <img src="/outputs/cluster_profile_heatmap.png" alt="Cluster profile heatmap chart" class="w-full rounded-md" loading="lazy" />
+          <figcaption class="mt-2 text-xs text-slate-400">Cluster Profile Heatmap</figcaption>
+        </figure>
+      </div>
+    </section>
+
     <!-- Bulk-Order Anomalies Section -->
     <section class="rounded-xl bg-slate-900/90 border border-slate-800 p-6 shadow-lg space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -204,6 +356,24 @@
     let recChart = null;
     let revChart = null;
     let anomChart = null;
+    let supportConfidenceChart = null;
+    let basketSizeChart = null;
+    let topItemsChart = null;
+    let elbowChart = null;
+    let pcaScatterChart = null;
+
+    const CLUSTER_PALETTE = [
+      '#818cf8',
+      '#34d399',
+      '#fbbf24',
+      '#f472b6',
+      '#38bdf8',
+      '#a78bfa',
+      '#fb7185',
+      '#4ade80',
+      '#facc15',
+      '#22d3ee',
+    ];
 
     function showError(message) {
       const banner = document.getElementById('errorBanner');
@@ -489,6 +659,464 @@
       });
     }
 
+    function renderSupportConfidenceChart(data) {
+      const ctx = document.getElementById('supportConfidenceChart').getContext('2d');
+      const points = data.points || [];
+      const lifts = points.map((p) => p.lift);
+      const minLift = lifts.length ? Math.min(...lifts) : 0;
+      const maxLift = lifts.length ? Math.max(...lifts) : 1;
+      const span = maxLift - minLift || 1;
+      const liftColor = (lift) => {
+        const t = Math.max(0, Math.min(1, (lift - minLift) / span));
+        const hue = 255 - Math.round(t * 235);
+        return `hsla(${hue}, 85%, 62%, 0.82)`;
+      };
+      const chartPoints = points.map((p) => ({
+        x: Number((p.support * 100).toFixed(3)),
+        y: Number((p.confidence * 100).toFixed(2)),
+        lift: p.lift,
+        rule: `${p.antecedent} \u2192 ${p.consequent}`,
+      }));
+
+      if (supportConfidenceChart) {
+        supportConfidenceChart.destroy();
+      }
+      supportConfidenceChart = new Chart(ctx, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            {
+              label: 'Association Rules',
+              data: chartPoints,
+              pointRadius: (contextItem) => {
+                const lift = contextItem.raw ? contextItem.raw.lift : minLift;
+                return 4 + ((lift - minLift) / span) * 11;
+              },
+              pointHoverRadius: 10,
+              backgroundColor: (contextItem) =>
+                contextItem.raw ? liftColor(contextItem.raw.lift) : 'rgba(129, 140, 248, 0.8)',
+              borderColor: 'rgba(248, 250, 252, 0.45)',
+              borderWidth: 0.6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (contextItem) => {
+                  const raw = contextItem.raw;
+                  return [
+                    ` ${raw.rule}`,
+                    ` Support: ${raw.x.toFixed(2)}% | Confidence: ${raw.y.toFixed(1)}% | Lift: ${raw.lift.toFixed(2)}x`,
+                  ];
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              title: { display: true, text: 'Support (%) of all baskets', color: '#94a3b8' },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            y: {
+              title: { display: true, text: 'Confidence (%)', color: '#94a3b8' },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+          },
+        },
+      });
+    }
+
+    function renderLiftHeatmap(data) {
+      const container = document.getElementById('liftHeatmap');
+      const products = data.products || [];
+      const cells = data.cells || [];
+      document.getElementById('heatmapBadge').textContent = `${products.length} items`;
+      container.replaceChildren();
+      container.classList.add('grid', 'gap-1');
+      container.style.gridTemplateColumns = `170px repeat(${products.length}, minmax(76px, 1fr))`;
+
+      const maxLift = cells.length ? Math.max(...cells.map((c) => c.lift)) : 1;
+      const liftColor = (lift) => {
+        const t = Math.max(0, Math.min(1, (lift - 1) / Math.max(maxLift - 1, 0.0001)));
+        return `rgba(${Math.round(30 + 224 * t)}, ${Math.round(41 + 16 * t)}, ${Math.round(59 + 42 * t)}, 0.95)`;
+      };
+
+      const headerCorner = document.createElement('div');
+      headerCorner.className = 'text-[10px] uppercase tracking-wider text-slate-500 p-1';
+      headerCorner.textContent = 'Antecedent \\ Consequent';
+      container.appendChild(headerCorner);
+
+      for (const product of products) {
+        const header = document.createElement('div');
+        header.className = 'p-1 text-center text-[10px] font-medium leading-tight text-slate-300 break-words';
+        header.textContent = product;
+        header.title = product;
+        container.appendChild(header);
+      }
+
+      const cellMap = new Map();
+      for (const cell of cells) {
+        cellMap.set(`${cell.antecedent}\u0000${cell.consequent}`, cell);
+      }
+
+      for (const rowProduct of products) {
+        const rowHeader = document.createElement('div');
+        rowHeader.className = 'p-1 text-[10px] font-medium leading-tight text-slate-300 truncate';
+        rowHeader.textContent = rowProduct;
+        rowHeader.title = rowProduct;
+        container.appendChild(rowHeader);
+
+        for (const colProduct of products) {
+          const cell = cellMap.get(`${rowProduct}\u0000${colProduct}`);
+          const div = document.createElement('div');
+          div.className = 'flex items-center justify-center rounded p-1 font-mono text-[10px] text-slate-100';
+          if (!cell) {
+            div.textContent = '--';
+            div.style.backgroundColor = 'rgba(30, 41, 59, 0.7)';
+          } else {
+            const lift = cell.lift;
+            div.textContent = lift.toFixed(2);
+            div.style.backgroundColor =
+              rowProduct === colProduct ? 'rgba(30, 41, 59, 0.85)' : liftColor(lift);
+            div.title = `${rowProduct} \u2192 ${colProduct}\nCo-occurrences: ${fmtInt.format(cell.co_count)}\nSupport: ${(cell.support * 100).toFixed(2)}%\nConfidence: ${(cell.confidence * 100).toFixed(1)}%\nLift: ${lift.toFixed(2)}x`;
+          }
+          container.appendChild(div);
+        }
+      }
+    }
+
+    function renderBasketSizeChart(distribution) {
+      const ctx = document.getElementById('basketSizeChart').getContext('2d');
+      const rows = distribution || [];
+      const labels = rows.map((r) => `${r.basket_size} item${r.basket_size === 1 ? '' : 's'}`);
+      const counts = rows.map((r) => r.invoice_count);
+      const avgValues = rows.map((r) => r.avg_basket_value);
+
+      if (basketSizeChart) {
+        basketSizeChart.destroy();
+      }
+      basketSizeChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Invoices',
+              data: counts,
+              backgroundColor: 'rgba(99, 102, 241, 0.78)',
+              borderColor: 'rgba(129, 140, 248, 1)',
+              borderWidth: 1,
+              borderRadius: 5,
+              yAxisID: 'y',
+              order: 2,
+            },
+            {
+              type: 'line',
+              label: 'Avg basket value ($)',
+              data: avgValues,
+              borderColor: 'rgba(52, 211, 153, 1)',
+              backgroundColor: 'rgba(52, 211, 153, 0.25)',
+              pointRadius: 4,
+              tension: 0.3,
+              yAxisID: 'y1',
+              order: 1,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1' } },
+            tooltip: {
+              callbacks: {
+                label: (contextItem) => {
+                  const idx = contextItem.dataIndex;
+                  const row = rows[idx];
+                  if (!row) return '';
+                  if (contextItem.dataset.yAxisID === 'y1') {
+                    return ` Avg basket value: ${fmtCurrencyExact.format(row.avg_basket_value)}`;
+                  }
+                  return ` Invoices: ${fmtInt.format(row.invoice_count)} (${(row.invoice_share * 100).toFixed(1)}%)`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              ticks: { color: '#cbd5e1' },
+              grid: { display: false },
+            },
+            y: {
+              title: { display: true, text: 'Invoice count', color: '#818cf8' },
+              ticks: { color: '#818cf8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            y1: {
+              position: 'right',
+              title: { display: true, text: 'Avg basket value ($)', color: '#34d399' },
+              ticks: { color: '#34d399' },
+              grid: { drawOnChartArea: false },
+            },
+          },
+        },
+      });
+    }
+
+    function renderTopItems(topItems) {
+      const items = topItems || [];
+      const tableBody = document.getElementById('topItemsTableBody');
+      tableBody.replaceChildren();
+      if (items.length === 0) {
+        tableBody.appendChild(createEmptyRow(4, 'No top-item data available.'));
+      } else {
+        for (const item of items.slice(0, 8)) {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-800/40 transition-colors';
+          tr.appendChild(createTextCell(item.description, 'py-2 pr-3 font-medium text-white'));
+          tr.appendChild(createTextCell(fmtInt.format(item.total_units), 'py-2 px-2 text-right font-mono text-slate-300'));
+          tr.appendChild(createTextCell(fmtCurrency.format(item.total_revenue), 'py-2 px-2 text-right font-mono text-emerald-300'));
+          tr.appendChild(createTextCell(`${(item.basket_penetration * 100).toFixed(1)}%`, 'py-2 pl-2 text-right font-mono text-indigo-300'));
+          tableBody.appendChild(tr);
+        }
+      }
+
+      const ctx = document.getElementById('topItemsChart').getContext('2d');
+      const topByUnits = [...items].sort((a, b) => b.total_units - a.total_units).slice(0, 12);
+      const labels = topByUnits.map((item) => item.description);
+      const units = topByUnits.map((item) => item.total_units);
+
+      if (topItemsChart) {
+        topItemsChart.destroy();
+      }
+      topItemsChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Units Sold',
+              data: units,
+              backgroundColor: 'rgba(99, 102, 241, 0.78)',
+              borderColor: 'rgba(165, 180, 252, 1)',
+              borderWidth: 1,
+              borderRadius: 5,
+            },
+          ],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (contextItem) => {
+                  const item = topByUnits[contextItem.dataIndex];
+                  if (!item) return '';
+                  return [
+                    ` Units: ${fmtInt.format(item.total_units)}`,
+                    ` Revenue: ${fmtCurrencyExact.format(item.total_revenue)}`,
+                    ` Basket penetration: ${(item.basket_penetration * 100).toFixed(1)}%`,
+                  ];
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              title: { display: true, text: 'Units sold', color: '#94a3b8' },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            y: {
+              ticks: { color: '#cbd5e1', font: { size: 10 } },
+              grid: { display: false },
+            },
+          },
+        },
+      });
+    }
+
+    function renderMlDiagnostics(diagnostics) {
+      const ctx = document.getElementById('elbowChart').getContext('2d');
+      const metrics = diagnostics.metrics || [];
+      const labels = metrics.map((m) => `k=${m.k}`);
+      const inertia = metrics.map((m) => m.inertia);
+      const silhouette = metrics.map((m) => m.silhouette);
+
+      if (elbowChart) {
+        elbowChart.destroy();
+      }
+      elbowChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Inertia',
+              data: inertia,
+              borderColor: 'rgba(129, 140, 248, 1)',
+              backgroundColor: 'rgba(129, 140, 248, 0.2)',
+              pointRadius: metrics.map((m) => (m.is_best ? 7 : 4)),
+              pointBackgroundColor: metrics.map((m) => (m.is_best ? '#34d399' : '#818cf8')),
+              yAxisID: 'y',
+              tension: 0.25,
+            },
+            {
+              label: 'Silhouette',
+              data: silhouette,
+              borderColor: 'rgba(251, 191, 36, 1)',
+              backgroundColor: 'rgba(251, 191, 36, 0.2)',
+              pointRadius: metrics.map((m) => (m.is_best ? 7 : 4)),
+              pointBackgroundColor: metrics.map((m) => (m.is_best ? '#34d399' : '#fbbf24')),
+              yAxisID: 'y1',
+              tension: 0.25,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1' } } },
+          scales: {
+            x: { ticks: { color: '#cbd5e1' }, grid: { display: false } },
+            y: {
+              position: 'left',
+              title: { display: true, text: 'Inertia', color: '#818cf8' },
+              ticks: { color: '#818cf8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' },
+            },
+            y1: {
+              position: 'right',
+              title: { display: true, text: 'Silhouette', color: '#fbbf24' },
+              ticks: { color: '#fbbf24' },
+              grid: { drawOnChartArea: false },
+            },
+          },
+        },
+      });
+    }
+
+    function renderCustomerSegments(segments) {
+      document.getElementById('segmentKBadge').textContent = `k = ${segments.best_k}`;
+      document.getElementById('segmentSilBadge').textContent = `silhouette = ${segments.best_silhouette.toFixed(3)}`;
+      document.getElementById('segmentCustomersBadge').textContent = `${fmtInt.format(segments.n_customers)} customers`;
+
+      const ctx = document.getElementById('pcaScatterChart').getContext('2d');
+      const grouped = new Map();
+      for (const point of segments.points || []) {
+        if (!grouped.has(point.cluster)) grouped.set(point.cluster, []);
+        grouped.get(point.cluster).push({
+          x: point.pca_x,
+          y: point.pca_y,
+          meta: point,
+        });
+      }
+      const clusterIds = Array.from(grouped.keys()).sort((a, b) => a - b);
+      const datasets = clusterIds.map((clusterId, idx) => {
+        const color = CLUSTER_PALETTE[clusterId % CLUSTER_PALETTE.length];
+        return {
+          label: `Cluster ${clusterId} (n=${fmtInt.format(grouped.get(clusterId).length)})`,
+          data: grouped.get(clusterId),
+          backgroundColor: `${color}99`,
+          borderColor: color,
+          borderWidth: 0.5,
+          pointRadius: 2.6,
+          pointHoverRadius: 6,
+        };
+      });
+
+      if (pcaScatterChart) {
+        pcaScatterChart.destroy();
+      }
+      pcaScatterChart = new Chart(ctx, {
+        type: 'scatter',
+        data: { datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: {
+              labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } },
+            },
+            tooltip: {
+              callbacks: {
+                label: (contextItem) => {
+                  const meta = contextItem.raw.meta;
+                  return [
+                    ` Customer #${meta.customer_id} (Cluster ${meta.cluster})`,
+                    ` Monetary: ${fmtCurrencyExact.format(meta.monetary)} | Frequency: ${meta.frequency} | Recency: ${Math.round(meta.recency_days)}d`,
+                  ];
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              title: { display: true, text: 'Principal Component 1', color: '#94a3b8' },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.10)' },
+            },
+            y: {
+              title: { display: true, text: 'Principal Component 2', color: '#94a3b8' },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.10)' },
+            },
+          },
+        },
+      });
+
+      const head = document.getElementById('clusterProfilesHead');
+      const body = document.getElementById('clusterProfilesBody');
+      head.replaceChildren();
+      body.replaceChildren();
+      const clusters = segments.clusters || [];
+      const headRow = document.createElement('tr');
+      const featureHeaders = ['Feature', ...clusters.map((c) => `Cluster ${c.cluster}`)];
+      for (const text of featureHeaders) {
+        const th = document.createElement('th');
+        th.className = 'py-2 px-3 text-right first:text-left font-semibold uppercase tracking-wider';
+        th.textContent = text;
+        headRow.appendChild(th);
+      }
+      head.appendChild(headRow);
+
+      const rows = [
+        ['Customers', (c) => fmtInt.format(c.customer_count)],
+        ['Share', (c) => `${(c.customer_share * 100).toFixed(1)}%`],
+        ['Recency (days)', (c) => c.recency_days.toFixed(1)],
+        ['Frequency', (c) => c.frequency.toFixed(1)],
+        ['Monetary ($)', (c) => fmtCurrencyExact.format(c.monetary)],
+        ['Avg basket value ($)', (c) => fmtCurrencyExact.format(c.avg_basket_value)],
+        ['Avg basket size', (c) => c.avg_basket_size.toFixed(2)],
+        ['Distinct products', (c) => c.distinct_products.toFixed(1)],
+        ['Total units', (c) => fmtInt.format(Math.round(c.total_units))],
+        ['Avg unit price ($)', (c) => fmtCurrencyExact.format(c.avg_unit_price)],
+      ];
+      for (const [label, formatter] of rows) {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/40';
+        const labelTd = document.createElement('td');
+        labelTd.className = 'py-2 px-3 text-left font-medium text-slate-300';
+        labelTd.textContent = label;
+        tr.appendChild(labelTd);
+        for (const cluster of clusters) {
+          tr.appendChild(createTextCell(formatter(cluster), 'py-2 px-3 text-right font-mono text-slate-200'));
+        }
+        body.appendChild(tr);
+      }
+    }
+
     async function loadRecommendations(product) {
       const data = await fetchJson(`/api/recommendations?product=${encodeURIComponent(product)}&limit=8`);
       renderRecommendations(data);
@@ -502,7 +1130,21 @@
     async function initializeDashboard() {
       clearError();
       try {
-        const metrics = await fetchJson('/api/metrics');
+        const [
+          metrics,
+          supportConfidence,
+          heatmap,
+          basketInsights,
+          segments,
+          mlDiagnostics,
+        ] = await Promise.all([
+          fetchJson('/api/metrics'),
+          fetchJson('/api/insights/support-confidence'),
+          fetchJson('/api/insights/item-heatmap'),
+          fetchJson('/api/insights/baskets'),
+          fetchJson('/api/segments'),
+          fetchJson('/api/ml/diagnostics'),
+        ]);
 
         document.getElementById('datasetSourceBadge').textContent = `Source: ${metrics.dataset_source}`;
         document.getElementById('kpiTransactions').textContent = fmtInt.format(metrics.clean_transactions);
@@ -516,6 +1158,12 @@
         document.getElementById('latencyBadge').textContent = `DuckDB Query: ${metrics.query_time_ms.toFixed(1)} ms`;
 
         renderRevenueChart(metrics.top_products);
+        renderSupportConfidenceChart(supportConfidence);
+        renderLiftHeatmap(heatmap);
+        renderBasketSizeChart(basketInsights.distribution);
+        renderTopItems(basketInsights.top_items);
+        renderMlDiagnostics(mlDiagnostics);
+        renderCustomerSegments(segments);
 
         const select = document.getElementById('productSelect');
         const previousSelection = select.value;

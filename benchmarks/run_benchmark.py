@@ -27,9 +27,8 @@ import polars as pl
 from fastapi.testclient import TestClient
 
 from app.main import app
+from config import DEFAULT_CLEAN_PARQUET_PATH, DEFAULT_RAW_CSV_PATH, configure_logging
 from etl.pipeline import (
-    DEFAULT_CLEAN_PARQUET_PATH,
-    DEFAULT_RAW_CSV_PATH,
     build_clean_lazyframe,
     generate_synthetic_retail_csv,
 )
@@ -240,7 +239,9 @@ def benchmark_api_endpoints(
                 resp = client.get(url)
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
                 if resp.status_code != 200:
-                    raise RuntimeError(f"Benchmark endpoint {url} returned {resp.status_code}")
+                    raise RuntimeError(
+                        f"Benchmark endpoint {url} returned {resp.status_code}"
+                    )
                 if idx >= warmup:
                     latencies_ms.append(elapsed_ms)
             results[label] = _summarize(latencies_ms)
@@ -321,17 +322,6 @@ def run_all_benchmarks() -> None:
         )
 
 
-def _configure_logging() -> None:
-    """Configure structured benchmark logging.
-
-    Time complexity: O(1). Space complexity: O(1).
-    """
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    )
-
-
 if __name__ == "__main__":
-    _configure_logging()
+    configure_logging()
     run_all_benchmarks()

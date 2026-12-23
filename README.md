@@ -1,5 +1,7 @@
 # High-Throughput E-Commerce Market Basket & Anomaly Mining Engine
 
+[![CI Tests](https://github.com/amargurung1013/market-basket-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/amargurung1013/market-basket-engine/actions/workflows/tests.yml)
+
 An end-to-end analytical data engineering and serving pipeline built with **Polars (Lazy API)**, **Snappy-compressed Apache Parquet**, **DuckDB (zero-copy SQL)**, **FastAPI (async + Pydantic v2)**, and a single-file XSS-safe **Tailwind CSS + Chart.js** dashboard.
 
 ---
@@ -88,6 +90,11 @@ python -m etl.pipeline --source synthetic
 # 2. Run DuckDB zero-copy association rule mining & Z-score anomaly detection
 python -m mining.engine
 
+# 2b. Basket analytics, K-Means segmentation, and static PNG charts
+python -m mining.analytics
+python -m ml.segmentation
+python -m plots.charts
+
 # 3. Launch FastAPI + Tailwind/Chart.js dashboard
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -115,10 +122,14 @@ docker run --rm -p 8000:8000 market-basket-engine
 ## Project Structure
 
 - [AGENTS.md](AGENTS.md) — Strict engineering constraints (Polars lazy-only, zero `pandas`, Snappy Parquet, DuckDB zero-copy SQL, async FastAPI, Pydantic v2)
+- [config.py](config.py) — Shared dataset/output paths, DuckDB SQL path escaping, and logging setup
 - [etl/pipeline.py](etl/pipeline.py) — 500k-row synthetic generator, UCI Online Retail adapter (`--source uci`), and Polars lazy ETL pipeline
 - [mining/engine.py](mining/engine.py) — DuckDB zero-copy SQL self-join rules and `STDDEV_SAMP` window anomaly detection
-- [app/main.py](app/main.py) — Async FastAPI server with Pydantic v2 schemas and `asyncio.to_thread` DuckDB offload
-- [static/index.html](static/index.html) — XSS-safe single-file dark-mode dashboard using Tailwind CSS CDN, Chart.js CDN, and strict `textContent` DOM rendering
+- [mining/analytics.py](mining/analytics.py) — DuckDB top-item, basket-size distribution, and top-18 co-occurrence/Lift matrix analytics
+- [ml/segmentation.py](ml/segmentation.py) — K-Means customer segmentation with PCA projection, elbow curve, silhouette, and cluster profiles
+- [plots/charts.py](plots/charts.py) — Matplotlib static chart generator saving 7 PNGs to `outputs/`
+- [app/main.py](app/main.py) — Async FastAPI server with Pydantic v2 schemas, insights/segmentation endpoints, `/outputs` static mounting, and `asyncio.to_thread` DuckDB offload
+- [static/index.html](static/index.html) — XSS-safe single-file dark-mode dashboard with interactive Chart.js views (Support/Confidence/Lift bubble chart, Lift heatmap, basket distribution, top-item breakdown, K-Means diagnostics) and static chart gallery
 - [tests/](tests/) — `pytest` unit & `TestClient` integration tests for ETL, mining math/edge cases, and API status codes (`200`, `404`, `422`)
 - [benchmarks/run_benchmark.py](benchmarks/run_benchmark.py) — Multi-run reproducible benchmark harness logging host specs and median/p95/min/max timings
 - [WALKTHROUGH.md](WALKTHROUGH.md) — Technical deep-dive on Polars optimization, DuckDB complexity, 100M+ row scaling, and SQL window guards
